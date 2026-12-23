@@ -1,0 +1,5 @@
+blinkpy==0.26.0
+aiohttp>=3.14.3
+numpy>=2
+onnxruntime>=1.23
+opencv-python-headless>=4.10

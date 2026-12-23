@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Blink cameras</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#24211e);--ink:light-dark(#000,#f3efe9);--soft:light-dark(#57524c,#b3aca3);--line:light-dark(#cbc6be,#403b36);--alert:light-dark(#b82f17,#ff8267)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:clamp(24px,4vw,48px) max(16px,4vw)}
+header{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:24px}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.1;margin:0;letter-spacing:-.02em}
+h2{font-size:24px;line-height:1.2;margin:0}
+p{margin:6px 0 0}
+.soft{color:var(--soft)}.alert{color:var(--alert);font-weight:600}
+button{font:inherit;font-weight:600;min-height:44px;padding:0 18px;border:1px solid var(--ink);border-radius:6px;background:none;color:inherit;cursor:pointer}
+button.main{background:var(--ink);color:var(--bg)}button:disabled{opacity:.5;cursor:default}
+input{font:inherit;width:100%;min-height:44px;padding:0 12px;border:1px solid var(--soft);border-radius:6px;background:var(--panel);color:inherit}
+:focus-visible{outline:3px solid var(--alert);outline-offset:2px}
+label{display:block;font-size:14px;color:var(--soft)}
+.actions{display:flex;gap:8px}
+.cam{background:var(--panel);border-radius:8px;padding:24px;margin-bottom:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.4fr);gap:24px 40px}
+.cam label{margin-top:20px}
+dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 24px}
+dl div{border-top:1px solid var(--line);padding-top:10px}
+dt{font-size:14px;color:var(--soft)}dd{margin:2px 0 0}
+dd b{display:block;font-size:24px;line-height:1.25;letter-spacing:-.01em}
+dd span{font-size:14px;color:var(--soft)}
+.clip{grid-column:1/-1}video{display:block;width:100%;max-height:70vh;margin:16px 0 8px;background:#000;border-radius:6px}a{color:inherit}
+.battery{display:inline-block;width:34px;height:17px;border:2px solid currentColor;border-radius:4px;padding:2px;margin-right:8px;vertical-align:-1px}
+.battery::before{content:"";display:block;height:100%;width:100%;background:currentColor}
+.battery.low::before{width:20%}
+.panel{background:var(--panel);border-radius:8px;padding:24px;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;margin:16px 0 12px;font-variant-numeric:tabular-nums}
+th,td{border-top:1px solid var(--line);padding:9px 0 9px 12px;text-align:right;font-weight:400}
+th:first-child{text-align:left;padding-left:0}thead th{border:0;font-size:14px;color:var(--soft)}
+tbody tr:first-child>*{font-size:24px;font-weight:700;line-height:1.3}.small{font-size:14px}td small{display:block;font-size:13px;font-weight:400;color:var(--soft)}
+form.sign{background:var(--panel);border-radius:8px;padding:24px;max-width:440px}
+form.sign label{margin-top:16px}form.sign button{margin-top:20px;width:100%}
+@media(max-width:760px){.panel{padding:20px 16px}thead th{font-size:13px}th,td{padding-left:8px}td small{max-width:5em;margin-left:auto;line-height:1.2}.cam{grid-template-columns:minmax(0,1fr)}dl{grid-template-columns:repeat(2,minmax(0,1fr))}.actions button{padding:0 12px;font-size:15px;white-space:nowrap}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1 id="title">Blink cameras</h1><p id="status" class="soft" role="status">Connecting…</p></div>
+  <div class="actions" id="actions" hidden><button id="unit"></button><button id="refresh">Refresh now</button><button id="logout">Sign out</button></div>
+</header>
+
+<form class="sign" id="login" hidden>
+  <h2>Sign in to Blink</h2>
+  <p class="soft">Your password goes to Blink only and isn't saved.</p>
+  <label for="username">Email</label><input id="username" type="email" autocomplete="username" required>
+  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+  <p class="alert" role="alert"></p>
+  <button class="main">Sign in</button>
+</form>
+
+<form class="sign" id="code" hidden>
+  <h2>Enter your code</h2>
+  <p class="soft">Blink just sent you a verification code by text or email.</p>
+  <label for="pin">Code</label><input id="pin" inputmode="numeric" autocomplete="one-time-code" required>
+  <p class="alert" role="alert"></p>
+  <button class="main">Verify</button>
+  <button type="button" id="back">Start over</button>
+</form>
+
+<section id="seen" class="panel" aria-labelledby="seenTitle" hidden>
+  <h2 id="seenTitle">Seen today and yesterday</h2>
+  <p class="soft" id="seenNote" role="status"></p>
+  <table>
+    <thead><tr><th scope="col">Day</th><th scope="col">People</th><th scope="col">Adults</th><th scope="col">Children</th><th scope="col">Pets</th></tr></thead>
+    <tbody id="days"></tbody>
+  </table>
+  <p class="soft small">Automatic estimates. Someone who leaves and comes back later is counted again. Ages can be wrong, especially for teenagers.</p>
+</section>
+
+<section id="cameras" aria-label="Cameras"></section>
+</main>
+
+<template id="cam">
+  <article class="cam">
+    <div>
+      <h2 data-f="name"></h2>
+      <p data-f="online"></p>
+      <label>Location<input data-f="location" maxlength="80" placeholder="Such as Front porch"></label>
+      <p class="soft" data-f="system"></p>
+    </div>
+    <dl>
+      <div><dt>Battery</dt><dd><b data-f="battery"></b><span data-f="volts"></span></dd></div>
+      <div><dt>Motion</dt><dd><b data-f="motion"></b><span data-f="lastMotion"></span></dd></div>
+      <div><dt>Temperature</dt><dd><b data-f="temp"></b></dd></div>
+      <div><dt>Wi-Fi</dt><dd><b data-f="wifi"></b><span data-f="wifiRaw"></span></dd></div>
+      <div><dt>Motion detection</dt><dd><b data-f="enabled"></b></dd></div>
+      <div><dt>System</dt><dd><b data-f="armed"></b></dd></div>
+    </dl>
+    <div class="clip">
+      <button data-f="watch"></button>
+      <p class="alert" role="alert" data-f="clipError"></p>
+      <div data-f="player" hidden><video data-f="video" controls playsinline></video><a data-f="download">Download video</a></div>
+    </div>
+  </article>
+</template>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cards = new Map();
+let state = null, lost = false;
+let unit = localStorage.getItem('unit') || (navigator.language === 'en-US' ? 'F' : 'C');
+
+const ago = when => {
+  const s = Math.max(0, Date.now() / 1000 - when);
+  if (s < 10) return 'just now';
+  if (s < 60) return `${Math.floor(s)} seconds ago`;
+  const [n, word] = s < 3600 ? [s / 60, 'minute'] : s < 86400 ? [s / 3600, 'hour'] : [s / 86400, 'day'];
+  const k = Math.floor(n);
+  return `${k} ${word}${k === 1 ? '' : 's'} ago`;
+};
+const temp = f => f == null ? 'Not reported' : unit === 'F' ? `${Math.round(f)} °F` : `${Math.round((f - 32) * 5 / 9)} °C`;
+const wifi = c => {
+  const d = c.wifi_dbm, b = c.wifi_bars;
+  if (d != null) return d >= -55 ? 'Strong' : d >= -67 ? 'Good' : d >= -75 ? 'Fair' : 'Weak';
+  if (b != null) return b >= 4 ? 'Strong' : b >= 3 ? 'Good' : b >= 2 ? 'Fair' : 'Weak';
+  return 'Not reported';
+};
+const onOff = (v, yes, no) => v == null ? 'Not reported' : v ? yes : no;
+const motionTime = text => {
+  // Blink times are UTC; add the zone if it was left off.
+  const t = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(text) ? text : text + 'Z');
+  return isNaN(t) ? '' : `Last clip ${ago(t / 1000)}`;
+};
+
+async function send(path, data) {
+  const res = await fetch(path, data && {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+  const json = await res.json();
+  if (!res.ok) throw Error(json.error || 'Something went wrong.');
+  state = json; lost = false; draw();
+}
+
+function card(c) {
+  const el = $('cam').content.firstElementChild.cloneNode(true);
+  const f = Object.fromEntries([...el.querySelectorAll('[data-f]')].map(n => [n.dataset.f, n]));
+  const box = f.location;
+  box.id = 'location-' + c.id;
+  box.onchange = async () => {
+    try { await send('/api/location', {id: c.id, location: box.value}); box.setCustomValidity(''); }
+    catch (e) { box.setCustomValidity("Couldn't save: " + e.message); box.reportValidity(); }
+  };
+  box.oninput = () => box.setCustomValidity('');
+  box.onkeydown = e => { if (e.key === 'Enter') box.blur(); };
+  const me = {el, f, shown: null, busy: false, clip: null};
+  f.watch.onclick = () => me.shown && me.shown === me.clip ? hide(me) : watch(c.id, me);
+  cards.set(c.id, me);
+  $('cameras').append(el);
+  return cards.get(c.id);
+}
+
+function hide(me) {
+  const {f} = me;
+  f.video.pause(); f.video.removeAttribute('src'); f.video.load();
+  if (me.url) URL.revokeObjectURL(me.url);
+  me.url = me.shown = null;
+  f.player.hidden = true;
+  draw();
+}
+
+async function watch(id, me) {
+  const {f} = me, clip = me.clip, name = f.name.textContent;
+  me.busy = true; f.clipError.textContent = ''; draw();
+  try {
+    const res = await fetch('/api/video', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id})});
+    if (!res.ok) throw Error((await res.json()).error);
+    const blob = await res.blob();
+    hide(me);
+    me.url = URL.createObjectURL(blob); me.shown = clip;
+    f.video.src = f.download.href = me.url;
+    f.video.setAttribute('aria-label', `Last video from ${name}`);
+    f.download.download = `${name} ${clip.slice(0, 19).replace(/:/g, '-')}.${blob.type.split('/')[1]}`;
+    f.player.hidden = false;
+    f.video.play().catch(() => {});
+  } catch (e) {
+    f.clipError.textContent = e instanceof TypeError ? "Can't reach the dashboard app." : e.message;
+  }
+  me.busy = false; draw();
+}
+
+function drawCamera(c) {
+  const me = cards.get(c.id) || card(c), {f} = me;
+  const put = (key, text, alert) => { if (f[key].textContent !== text) f[key].textContent = text; f[key].classList.toggle('alert', !!alert); };
+  put('name', c.name);
+  put('online', onOff(c.online, 'Online', 'Offline'), c.online === false);
+  put('system', `Blink system: ${c.system}`);
+  if (document.activeElement !== f.location) f.location.value = c.location;
+  put('battery', {ok: 'OK', low: 'Low', wired: 'Plugged in', unknown: 'Not reported'}[c.battery], c.battery === 'low');
+  if (c.battery === 'ok' || c.battery === 'low') {
+    if (!f.battery.querySelector('i')) f.battery.prepend(document.createElement('i'));
+    f.battery.querySelector('i').className = 'battery ' + c.battery;
+  }
+  put('volts', c.volts ? `${c.volts.toFixed(2)} volts` : '');
+  put('motion', c.motion_now ? 'Motion now' : 'Quiet', c.motion_now);
+  put('lastMotion', c.last_motion ? motionTime(c.last_motion) : 'No recent clips');
+  me.clip = c.last_motion;
+  f.watch.hidden = !c.last_motion;
+  f.watch.disabled = me.busy;
+  put('watch', me.busy ? 'Getting video…' : !me.shown ? 'Watch last video' : me.shown === me.clip ? 'Hide video' : 'Watch newer video');
+  put('temp', temp(c.temp_f));
+  put('wifi', wifi(c), wifi(c) === 'Weak');
+  put('wifiRaw', c.wifi_dbm != null ? `${c.wifi_dbm} dBm` : c.wifi_bars != null ? `${c.wifi_bars} bars` : '');
+  put('enabled', onOff(c.motion_enabled, 'On', 'Off'));
+  put('armed', onOff(c.armed, 'Armed', 'Disarmed'));
+}
+
+function drawSeen(seen) {
+  $('seen').hidden = !seen;
+  if (!seen) return;
+  const say = [seen.note,
+    seen.waiting && `${seen.waiting} clip${seen.waiting > 1 ? 's' : ''} still to check.`,
+    seen.failed && `${seen.failed} clip${seen.failed > 1 ? 's' : ''} couldn't be checked.`].filter(Boolean).join(' ');
+  if ($('seenNote').textContent !== say) $('seenNote').textContent = say;
+  $('days').replaceChildren(...seen.days.map((d, i) => {
+    const row = document.createElement('tr'), day = document.createElement('th');
+    day.scope = 'row';
+    day.textContent = i === 0 ? 'Today' : 'Yesterday';
+    row.append(day, ...['people', 'adults', 'children', 'pets'].map(k => {
+      const cell = document.createElement('td');
+      cell.textContent = d[k];
+      if (k === 'people' && d.unclear) { const s = document.createElement('small'); s.textContent = `${d.unclear} age unclear`; cell.append(s); }
+      return cell;
+    }));
+    return row;
+  }));
+}
+
+function draw() {
+  if (!state) return;
+  const ok = state.state === 'ok', cams = ok ? state.cameras : [];
+  $('login').hidden = state.state !== 'login';
+  $('code').hidden = state.state !== 'code';
+  $('actions').hidden = !ok;
+  $('unit').textContent = unit === 'F' ? 'Show °C' : 'Show °F';
+  for (const [id, me] of cards) if (!cams.some(c => c.id === id)) { me.el.remove(); if (me.url) URL.revokeObjectURL(me.url); cards.delete(id); }
+  cams.forEach(drawCamera);
+  drawSeen(ok && state.sightings);
+
+  const low = cams.filter(c => c.battery === 'low').length, off = cams.filter(c => c.online === false).length;
+  $('title').textContent = !cams.length ? 'Blink cameras'
+    : off ? `${off} camera${off > 1 ? 's' : ''} offline`
+    : low ? `${low} low batter${low > 1 ? 'ies' : 'y'}`
+    : cams.some(c => c.battery === 'unknown' || c.online == null) ? 'Blink cameras' : 'All cameras OK';
+
+  const s = $('status'), problem = lost ? 'The dashboard app has stopped. Start it again to get new readings.' : ok ? state.error : state.message;
+  s.className = problem ? 'alert' : 'soft';
+  const when = ok && state.updated ? `Updated ${ago(state.updated)}` : '';
+  s.textContent = [state.demo && 'Demo with made-up cameras.', problem, when,
+    ok && !cams.length && 'No cameras found on this account.',
+    state.state === 'connecting' && !lost && 'Connecting to Blink…'].filter(Boolean).join(' ');
+}
+
+const submit = (form, path, read) => form.onsubmit = async e => {
+  e.preventDefault();
+  const button = form.querySelector('button.main'), error = form.querySelector('[role=alert]');
+  button.disabled = true; error.textContent = '';
+  try { await send(path, read()); form.reset(); }
+  catch (err) { error.textContent = err.message; }
+  button.disabled = false;
+};
+submit($('login'), '/api/login', () => ({username: $('username').value, password: $('password').value}));
+submit($('code'), '/api/code', () => ({code: $('pin').value}));
+
+const click = (id, work) => $(id).onclick = async e => {
+  e.target.disabled = true;
+  try { await work(); } catch { lost = true; draw(); }
+  e.target.disabled = false;
+};
+click('refresh', () => send('/api/refresh', {}));
+click('logout', () => send('/api/logout', {}));
+click('back', () => send('/api/logout', {}));
+$('unit').onclick = () => { unit = unit === 'F' ? 'C' : 'F'; localStorage.setItem('unit', unit); draw(); };
+
+const loop = async () => {
+  try { await send('/api/state'); } catch { lost = true; draw(); if (!state) $('status').textContent = "Can't reach the dashboard app."; }
+  setTimeout(loop, 5000);
+};
+loop();
+setInterval(draw, 1000);
+}
+</script>
+</body>
+</html>

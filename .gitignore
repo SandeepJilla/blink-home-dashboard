@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+
+# never commit sign-in tokens, camera data or clips
+.blink-dashboard/
+session.json
+locations.json
+sightings.json
+*.mp4
+*.onnx
+.env
